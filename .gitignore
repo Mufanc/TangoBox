@@ -1,0 +1,20 @@
+# Build workspace, private inputs and local outputs
+/work
+/vendor/
+/dist/
+/runtime/
+/local.toml
+*.zip
+*.img
+*.qcow2
+*.ko
+*.apk
+*.idsig
+
+# Development files
+.DS_Store
+.venv/
+.ruff_cache/
+__pycache__/
+*.log
+*.tmp

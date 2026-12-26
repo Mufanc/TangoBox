@@ -1,0 +1,15 @@
+diff --git a/products/sdk_atv64_arm64.mk b/products/sdk_atv64_arm64.mk
+index f43a7cf..9603123 100644
+--- a/products/sdk_atv64_arm64.mk
++++ b/products/sdk_atv64_arm64.mk
+@@ -25,3 +25,10 @@ PRODUCT_PACKAGES += \
+ PRODUCT_BRAND := Android
+ PRODUCT_NAME := sdk_atv64_arm64
+ PRODUCT_DEVICE := emu64a
++
++TANGO_PRETRANSLATE := false
++TANGO_PRETRANSLATE_ON_DEVICE := false
++include vendor/amanieu/tango/tango.mk
++
++# ARM32 apps are supported through Tango.
++PRODUCT_PRODUCT_PROPERTIES += debug.wm.disable_deprecated_abi_dialog=true

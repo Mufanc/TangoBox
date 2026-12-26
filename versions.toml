@@ -1,0 +1,20 @@
+[android]
+tag = "android-14.0.0_r29"
+api = 34
+product = "sdk_atv64_arm64"
+release = "ap1a"
+variant = "userdebug"
+
+[kernel]
+version = "6.1.25"
+branch = "android14-6.1"
+generation = 11
+build = 10675345
+commit = "34fde9ec08a36b05a8a2b6ee14921b3120f4f650"
+clang = "r487747c"
+
+[tango]
+version = "2.1.0"
+sha256 = "dfb44071d474ae4ab380c3fe511b62fcb4d8d0579cf0cc43f6e8e992ac0021fe"
+core_sha256 = "57f146d33c1eff844883a0027839cbac2082a71d6dc3bfe084d7b742b8225e79"
+module_commit = "2d03f71f73e38f5c9c4a74eeb1c7a750e2d0403e"
