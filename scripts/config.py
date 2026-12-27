@@ -59,10 +59,17 @@ class Tango:
 
 
 @dataclass(frozen=True)
+class KernelSU:
+    version: str
+    sha256: str
+
+
+@dataclass(frozen=True)
 class Versions:
     android: Android
     kernel: Kernel
     tango: Tango
+    kernelsu: KernelSU
 
 
 def versions() -> Versions:
@@ -71,7 +78,10 @@ def versions() -> Versions:
 
     try:
         return Versions(
-            Android(**data["android"]), Kernel(**data["kernel"]), Tango(**data["tango"])
+            Android(**data["android"]),
+            Kernel(**data["kernel"]),
+            Tango(**data["tango"]),
+            KernelSU(**data["kernelsu"]),
         )
     except (TypeError, KeyError) as exc:
         raise ValueError(f"Invalid {path.name}: {exc}") from exc

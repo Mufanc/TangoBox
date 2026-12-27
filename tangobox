@@ -18,6 +18,7 @@ def main() -> int:
     commands.add_parser("sync", help="Fetch AOSP, kernel and Tango driver sources")
     image = commands.add_parser("build", help="Build the Android TV emulator ZIP")
     image.add_argument("-j", "--jobs", type=int, default=8, help="Parallel build jobs (default: 8)")
+    image.add_argument("--kernelsu", action="store_true", help="Build the KernelSU image variant")
     args = cli.parse_args()
 
     if args.command == "build" and args.jobs < 1:
@@ -33,7 +34,7 @@ def main() -> int:
         if args.command == "sync":
             source.sync(root, pins)
         else:
-            build.build(root, pins, args.jobs)
+            build.build(root, pins, args.jobs, with_kernelsu=args.kernelsu)
     except subprocess.CalledProcessError as exc:
         print(
             f"error: {shlex.join(map(str, exc.cmd))} exited with {exc.returncode}", file=sys.stderr

@@ -19,6 +19,12 @@ Run the [CLI](tangobox) from the repository root.
 
 [`sync`](scripts/source.py) fetches the revisions pinned in [versions.toml](versions.toml), including AOSP `android-14.0.0_r29`. [`build`](scripts/build.py) uses local sources and writes `dist/tangobox-14-arm64.zip` (8 jobs by default).
 
+## KernelSU (optional)
+
+`./tangobox build --kernelsu` produces `dist/tangobox-14-arm64-kernelsu.zip` with the KernelSU module in the ramdisk. It leaves the standard ZIP untouched.
+
+This variant requires `curl` and `zip`. The build caches the official Linux `ksud` in `work/` and checks its SHA-256 against [versions.toml](versions.toml) on each use. To grant root to apps, install the matching [KernelSU Manager APK](https://github.com/tiann/KernelSU/releases) on the emulator.
+
 ## Reuse a workspace
 
 To store sources and build caches on another drive, link `work/` to its writable mount point.
@@ -45,7 +51,7 @@ git -C work/android-14/art apply "$PWD/optional/rosetta.patch"
 
 ## Validation
 
-Run the script checks with Git, unzip, and the [pinned Ruff version](pyproject.toml).
+Run the script checks with Git, zip, unzip, and the [pinned Ruff version](pyproject.toml).
 
 ```sh
 python3 -m unittest discover -s tests

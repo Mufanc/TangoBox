@@ -3,13 +3,14 @@
 import os
 import shutil
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from . import kernel, patches, tango
+from . import kernel, kernelsu, patches, tango
 from .config import Versions
 from .process import TangoBoxError, run
 
 
-def build(root: Path, pins: Versions, jobs: int) -> None:
+def build(root: Path, pins: Versions, jobs: int, *, with_kernelsu: bool = False) -> None:
     android = pins.android
     src = root / android.directory
 
@@ -17,6 +18,7 @@ def build(root: Path, pins: Versions, jobs: int) -> None:
         raise TangoBoxError(f"No AOSP checkout at {src}. Run ./tangobox sync first.")
 
     tango.install(src, pins.tango, android.directory)
+    ksud = kernelsu.prepare(root, pins.kernelsu) if with_kernelsu else None
     patches.apply(src)
     kernel.build(root, pins, jobs)
 
@@ -34,8 +36,20 @@ def build(root: Path, pins: Versions, jobs: int) -> None:
 
     archive = src / "out/target/product/emu64a/sdk-repo-linux-system-images.zip"
     image = android.archive
+
+    if ksud:
+        image = image.with_stem(f"{image.stem}-kernelsu")
+
     image.parent.mkdir(exist_ok=True)
-    temp = image.with_suffix(".zip.tmp")
-    shutil.copyfile(archive, temp)
-    temp.replace(image)
+
+    with TemporaryDirectory(dir=image.parent) as staging:
+        temp = Path(staging) / image.name
+
+        if ksud:
+            kernelsu.package(ksud, pins.kernel.branch, archive, temp)
+        else:
+            shutil.copyfile(archive, temp)
+
+        temp.replace(image)
+
     print(f"Built {image}")
