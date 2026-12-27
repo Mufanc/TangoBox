@@ -59,6 +59,12 @@ class Tango:
 
 
 @dataclass(frozen=True)
+class Aerial:
+    version: str
+    sha256: str
+
+
+@dataclass(frozen=True)
 class KernelSU:
     version: str
     sha256: str
@@ -71,6 +77,7 @@ class Versions:
     android: Android
     kernel: Kernel
     tango: Tango
+    aerial: Aerial
     kernelsu: KernelSU
 
 
@@ -83,6 +90,7 @@ def versions() -> Versions:
             Android(**data["android"]),
             Kernel(**data["kernel"]),
             Tango(**data["tango"]),
+            Aerial(**data["aerial"]),
             KernelSU(**data["kernelsu"]),
         )
     except (TypeError, KeyError) as exc:

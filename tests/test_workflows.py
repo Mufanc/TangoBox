@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from scripts import build, config, kernelsu, source
+from scripts import aerial, assets, build, config, kernelsu, source
 from scripts.config import ROOT, versions
 from scripts.process import TangoBoxError, run
 
@@ -60,6 +60,7 @@ class WorkflowTests(unittest.TestCase):
             patch.dict(os.environ, OUT_DIR="different"),
             patch.object(source, "sync") as sync,
             patch.object(build.tango, "install") as install,
+            patch.object(aerial, "install") as launcher,
             patch.object(build.kernelsu, "prepare") as prepare,
             patch.object(build.patches, "apply") as apply,
             patch.object(build.kernel, "build") as kernel,
@@ -70,6 +71,7 @@ class WorkflowTests(unittest.TestCase):
         sync.assert_not_called()
         prepare.assert_not_called()
         install.assert_called_once_with(src, pins.tango, pins.android.directory)
+        launcher.assert_called_once_with(root, src, pins.aerial)
         apply.assert_called_once_with(src)
         kernel.assert_called_once_with(root, pins, 6)
         self.assertEqual(run.call_args.args[-2:], ("-j6", "emu_img_zip"))
@@ -115,6 +117,7 @@ class WorkflowTests(unittest.TestCase):
         with (
             patch.object(sys, "argv", ["tangobox", "build", "--kernelsu"]),
             patch.object(build.tango, "install"),
+            patch.object(aerial, "install") as launcher,
             patch.object(build.patches, "apply"),
             patch.object(build.kernel, "build"),
             patch.object(build, "run") as soong,
@@ -123,6 +126,7 @@ class WorkflowTests(unittest.TestCase):
         ):
             self.assertEqual(self.main(), 0)
 
+        launcher.assert_called_once_with(self.work, src, pins.aerial)
         env = soong.call_args.kwargs["env"]
         self.assertEqual(env["TANGOBOX_KSU_MANAGER_SHA256"], pins.kernelsu.manager_sha256)
 
@@ -146,7 +150,7 @@ class WorkflowTests(unittest.TestCase):
         def download(*args):
             args[-1].write_bytes(b"apk" if args[-1].suffix == ".apk" else b"tool")
 
-        with patch.object(kernelsu, "run", side_effect=download) as fetch:
+        with patch.object(assets, "run", side_effect=download) as fetch:
             tool, apk = kernelsu.prepare(self.root, pin)
             self.assertTrue(os.access(tool, os.X_OK))
             self.assertTrue(
@@ -167,7 +171,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_rejected_ksud_download_is_not_cached(self):
         with (
-            patch.object(kernelsu, "run", side_effect=lambda *args: args[-1].write_bytes(b"bad")),
+            patch.object(assets, "run", side_effect=lambda *args: args[-1].write_bytes(b"bad")),
             self.assertRaisesRegex(TangoBoxError, "SHA-256"),
         ):
             kernelsu.prepare(self.root, versions().kernelsu)

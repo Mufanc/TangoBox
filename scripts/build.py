@@ -5,7 +5,7 @@ import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import kernel, kernelsu, patches, tango
+from . import aerial, kernel, kernelsu, patches, tango
 from .config import Versions
 from .process import TangoBoxError, run
 
@@ -18,6 +18,7 @@ def build(root: Path, pins: Versions, jobs: int, *, with_kernelsu: bool = False)
         raise TangoBoxError(f"No AOSP checkout at {src}. Run ./tangobox sync first.")
 
     tango.install(src, pins.tango, android.directory)
+    aerial.install(root, src, pins.aerial)
     assets = kernelsu.prepare(root, pins.kernelsu) if with_kernelsu else None
     patches.apply(src)
     kernel.build(root, pins, jobs)

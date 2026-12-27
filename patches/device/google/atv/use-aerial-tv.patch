@@ -1,0 +1,44 @@
+diff --git a/Android.mk b/Android.mk
+--- a/Android.mk
++++ b/Android.mk
+@@ -1,2 +1,16 @@
+ $(eval $(call declare-1p-copy-files,device/google/atv,atv-component-overrides.xml))
+ $(eval $(call declare-1p-copy-files,device/google/atv,tv_core_hardware.xml))
++
++LOCAL_PATH := $(call my-dir)/AerialTV
++include $(CLEAR_VARS)
++LOCAL_MODULE := AerialTV
++LOCAL_MODULE_CLASS := APPS
++LOCAL_PRODUCT_MODULE := true
++LOCAL_SRC_FILES := AerialTV.apk
++LOCAL_CERTIFICATE := PRESIGNED
++# Keep the signed APK byte-for-byte intact and install its compressed JNI library separately.
++LOCAL_REPLACE_PREBUILT_APK_INSTALLED := $(LOCAL_PATH)/$(LOCAL_SRC_FILES)
++LOCAL_PREBUILT_JNI_LIBS_arm64 := libandroidx.graphics.path.so
++LOCAL_OPTIONAL_USES_LIBRARIES := com.tcl.tv.display droidlogic.tv.software.core
++LOCAL_OVERRIDES_PACKAGES := TvSampleLeanbackLauncher
++include $(BUILD_PREBUILT)
+diff --git a/products/sdk_atv64_arm64.mk b/products/sdk_atv64_arm64.mk
+--- a/products/sdk_atv64_arm64.mk
++++ b/products/sdk_atv64_arm64.mk
+@@ -21,6 +21,8 @@
+ PRODUCT_PACKAGES += \
+     EmulatorSmokeTests
+ 
++PRODUCT_PACKAGES += AerialTV
++
+ # Overrides
+ PRODUCT_BRAND := Android
+ PRODUCT_NAME := sdk_atv64_arm64
+diff --git a/TvProvision/AndroidManifest.xml b/TvProvision/AndroidManifest.xml
+--- a/TvProvision/AndroidManifest.xml
++++ b/TvProvision/AndroidManifest.xml
+@@ -26,6 +26,8 @@
+ 
+     <application>
++        <!-- Run setup before Aerial TV can handle HOME during Direct Boot. -->
+         <activity android:name="DefaultActivity"
++                android:directBootAware="true"
+                 android:excludeFromRecents="true"
+                 android:exported="true">
+             <intent-filter android:priority="3">

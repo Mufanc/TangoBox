@@ -1,6 +1,6 @@
 # TangoBox
 
-TangoBox builds an ARM64 emulator image for Android TV 14 with the AOSP Leanback sample launcher. It supports ARM64 apps and runs ARM32 apps through Tango 2.1.0.
+TangoBox builds an ARM64 emulator image for Android TV 14 with [Aerial TV](https://github.com/pengchujin/aerial-tv) as the default launcher. It supports ARM64 apps and runs ARM32 apps through Tango 2.1.0.
 
 ## Build
 
@@ -17,15 +17,11 @@ Run the [CLI](tangobox) from the repository root.
 ./tangobox build -j 8
 ```
 
-[`sync`](scripts/source.py) fetches the revisions pinned in [versions.toml](versions.toml), including AOSP `android-14.0.0_r29`. [`build`](scripts/build.py) uses local sources and writes `dist/tangobox-14-arm64.zip` (8 jobs by default).
+[`sync`](scripts/source.py) fetches the revisions pinned in [versions.toml](versions.toml), including AOSP `android-14.0.0_r29`. [`build`](scripts/build.py) writes `dist/tangobox-14-arm64.zip`.
 
 ## KernelSU (optional)
 
-`./tangobox build --kernelsu` produces `dist/tangobox-14-arm64-kernelsu.zip` with the KernelSU module in the ramdisk. It leaves the standard ZIP untouched.
-
-This variant requires `curl` and `zip`. The build caches the [official Linux `ksud` and Manager APK](https://github.com/tiann/KernelSU/releases) in `work/` and checks both against the SHA-256 hashes in [versions.toml](versions.toml) on each use.
-
-On first boot with fresh user data, Android installs Manager as a regular app and removes the APK from `/data/preloads/` on success. Reusing user data preserves your installed version or your choice to uninstall.
+`./tangobox build --kernelsu` writes `dist/tangobox-14-arm64-kernelsu.zip` with [KernelSU](https://github.com/tiann/KernelSU/releases) in the ramdisk. With fresh user data, Android installs Manager on first boot.
 
 ## Reuse a workspace
 
@@ -47,6 +43,7 @@ git -C work/android-14/art apply "$PWD/optional/rosetta.patch"
 
 ## Implementation notes
 
+- [Aerial TV](scripts/aerial.py) retains its upstream signature for in-place updates.
 - The [Android TV patch](patches/device/google/atv) enables Tango translation. The [Tango import](scripts/tango.py) verifies the licensed binaries on every build.
 - The [Goldfish patch](patches/device/generic/goldfish) enables ARM32 and adds `tango32.ko` to the vendor ramdisk. The [driver build](scripts/kernel.py) checks compatibility with the emulator’s GKI.
 - Directories under `patches/` mirror AOSP Git project roots. The [patch script](scripts/patches.py) applies patches in filename order per project.
