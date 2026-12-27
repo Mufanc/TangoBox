@@ -54,7 +54,10 @@ class WorkflowTests(unittest.TestCase):
         (src / ".repo").mkdir(parents=True)
         original = src / "out/target/product/emu64a/sdk-repo-linux-system-images.zip"
         original.parent.mkdir(parents=True)
-        original.write_bytes(b"built image")
+
+        with ZipFile(original, "w") as package:
+            package.writestr("arm64-v8a/system.img", b"built image")
+
         with (
             patch.object(sys, "argv", ["tangobox", "build", "-j", "6"]),
             patch.dict(os.environ, OUT_DIR="different"),
@@ -79,7 +82,11 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(run.call_args.kwargs["env"]["OUT_DIR"], "out")
         self.assertEqual(run.call_args.kwargs["env"]["TMPDIR"], str(root / "tmp"))
         self.assertEqual(run.call_args.kwargs["env"]["TANGOBOX_KSU_MANAGER_SHA256"], "")
-        self.assertEqual(pins.android.archive.read_bytes(), original.read_bytes())
+
+        with ZipFile(pins.android.archive) as package:
+            self.assertEqual(package.read("arm64-v8a/system.img"), b"built image")
+            self.assertEqual(package.read("run.sh"), (ROOT / "scripts/run.sh").read_bytes())
+            self.assertTrue(package.getinfo("run.sh").external_attr >> 16 & 0o100)
 
     def test_kernelsu_build_patches_ramdisk_and_preloads_manager_in_a_separate_zip(self):
         pins = versions()
@@ -131,7 +138,10 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(env["TANGOBOX_KSU_MANAGER_SHA256"], pins.kernelsu.manager_sha256)
 
         with ZipFile(image.with_stem(f"{image.stem}-kernelsu")) as package:
-            self.assertCountEqual(package.namelist(), [member, "arm64-v8a/system.img", preload])
+            self.assertCountEqual(
+                package.namelist(), [member, "arm64-v8a/system.img", preload, "run.sh"]
+            )
+            self.assertEqual(package.read("run.sh"), (ROOT / "scripts/run.sh").read_bytes())
             self.assertEqual(package.read(preload), b"manager")
             self.assertEqual(package.read(member), b"patched")
             self.assertEqual(package.read("arm64-v8a/system.img"), b"system")

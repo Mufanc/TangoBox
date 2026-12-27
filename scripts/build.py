@@ -4,9 +4,10 @@ import os
 import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 
 from . import aerial, kernel, kernelsu, patches, tango
-from .config import Versions
+from .config import ROOT, Versions
 from .process import TangoBoxError, run
 
 
@@ -51,6 +52,9 @@ def build(root: Path, pins: Versions, jobs: int, *, with_kernelsu: bool = False)
             kernelsu.package(*assets, pins.kernel.branch, archive, temp)
         else:
             shutil.copyfile(archive, temp)
+
+        with ZipFile(temp, "a") as package:
+            package.write(ROOT / "scripts/run.sh", "run.sh")
 
         temp.replace(image)
 

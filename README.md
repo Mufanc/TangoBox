@@ -2,6 +2,10 @@
 
 TangoBox builds an ARM64 emulator image for Android TV 14 with [Aerial TV](https://github.com/pengchujin/aerial-tv) as the default launcher. It supports ARM64 apps and runs ARM32 apps through Tango 2.1.0.
 
+## Run
+
+On an ARM64 host with [Android Emulator](https://developer.android.com/studio/run/emulator-commandline) installed and `ANDROID_HOME` set to the SDK directory, extract either image ZIP and run `./run.sh`.
+
 ## Build
 
 Use Linux x86_64 with Python 3.11+, the [AOSP build prerequisites](https://source.android.com/docs/setup/start/requirements), and a case-sensitive filesystem. We recommend 512 GiB of free space.
