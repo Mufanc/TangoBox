@@ -18,7 +18,7 @@ def build(root: Path, pins: Versions, jobs: int, *, with_kernelsu: bool = False)
         raise TangoBoxError(f"No AOSP checkout at {src}. Run ./tangobox sync first.")
 
     tango.install(src, pins.tango, android.directory)
-    ksud = kernelsu.prepare(root, pins.kernelsu) if with_kernelsu else None
+    assets = kernelsu.prepare(root, pins.kernelsu) if with_kernelsu else None
     patches.apply(src)
     kernel.build(root, pins, jobs)
 
@@ -31,13 +31,14 @@ def build(root: Path, pins: Versions, jobs: int, *, with_kernelsu: bool = False)
         TARGET_PRODUCT=android.product,
         TARGET_RELEASE=android.release,
         TARGET_BUILD_VARIANT=android.variant,
+        TANGOBOX_KSU_MANAGER_SHA256=pins.kernelsu.manager_sha256 if assets else "",
     )
     run("build/soong/soong_ui.bash", "--make-mode", f"-j{jobs}", "emu_img_zip", cwd=src, env=env)
 
     archive = src / "out/target/product/emu64a/sdk-repo-linux-system-images.zip"
     image = android.archive
 
-    if ksud:
+    if assets:
         image = image.with_stem(f"{image.stem}-kernelsu")
 
     image.parent.mkdir(exist_ok=True)
@@ -45,8 +46,8 @@ def build(root: Path, pins: Versions, jobs: int, *, with_kernelsu: bool = False)
     with TemporaryDirectory(dir=image.parent) as staging:
         temp = Path(staging) / image.name
 
-        if ksud:
-            kernelsu.package(ksud, pins.kernel.branch, archive, temp)
+        if assets:
+            kernelsu.package(*assets, pins.kernel.branch, archive, temp)
         else:
             shutil.copyfile(archive, temp)
 

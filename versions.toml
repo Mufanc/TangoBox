@@ -22,3 +22,5 @@ module_commit = "2d03f71f73e38f5c9c4a74eeb1c7a750e2d0403e"
 [kernelsu]
 version = "3.3.2"
 sha256 = "a9c4fffe1750e13e7f354fa68f59b70ca6c63c3e2c507a6e335fa5658a775b28"
+manager_build = 32767
+manager_sha256 = "6ec8cf9be90b88328e9298702b43be42c1d12f8843c34dddf8de6bee38115790"

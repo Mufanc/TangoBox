@@ -23,7 +23,9 @@ Run the [CLI](tangobox) from the repository root.
 
 `./tangobox build --kernelsu` produces `dist/tangobox-14-arm64-kernelsu.zip` with the KernelSU module in the ramdisk. It leaves the standard ZIP untouched.
 
-This variant requires `curl` and `zip`. The build caches the official Linux `ksud` in `work/` and checks its SHA-256 against [versions.toml](versions.toml) on each use. To grant root to apps, install the matching [KernelSU Manager APK](https://github.com/tiann/KernelSU/releases) on the emulator.
+This variant requires `curl` and `zip`. The build caches the [official Linux `ksud` and Manager APK](https://github.com/tiann/KernelSU/releases) in `work/` and checks both against the SHA-256 hashes in [versions.toml](versions.toml) on each use.
+
+On first boot with fresh user data, Android installs Manager as a regular app and removes the APK from `/data/preloads/` on success. Reusing user data preserves your installed version or your choice to uninstall.
 
 ## Reuse a workspace
 

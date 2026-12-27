@@ -1,0 +1,39 @@
+diff --git a/products/sdk_atv64_arm64.mk b/products/sdk_atv64_arm64.mk
+--- a/products/sdk_atv64_arm64.mk
++++ b/products/sdk_atv64_arm64.mk
+@@ -16,6 +16,13 @@
+ 
+ $(call inherit-product, device/google/atv/products/aosp_tv_arm64.mk)
+ 
++ifneq ($(TANGOBOX_KSU_MANAGER_SHA256),)
++PRODUCT_PRODUCT_PROPERTIES += ro.tangobox.ksu_manager_sha256=$(TANGOBOX_KSU_MANAGER_SHA256)
++PRODUCT_COPY_FILES += \
++    device/google/atv/init.kernelsu.rc:$(TARGET_COPY_OUT_PRODUCT)/etc/init/init.kernelsu.rc \
++    device/google/atv/install-kernelsu-manager.sh:$(TARGET_COPY_OUT_PRODUCT)/bin/install-kernelsu-manager.sh
++endif
++
+ # keep this apk for sdk targets for now
+ PRODUCT_PACKAGES += \
+     EmulatorSmokeTests
+diff --git a/init.kernelsu.rc b/init.kernelsu.rc
+new file mode 100644
+--- /dev/null
++++ b/init.kernelsu.rc
+@@ -0,0 +1,3 @@
++on property:sys.boot_completed=1
++    exec_background u:r:ksu:s0 shell system -- /product/bin/install-kernelsu-manager.sh \
++        ${ro.tangobox.ksu_manager_sha256}
+diff --git a/install-kernelsu-manager.sh b/install-kernelsu-manager.sh
+new file mode 100755
+--- /dev/null
++++ b/install-kernelsu-manager.sh
+@@ -0,0 +1,9 @@
++#!/system/bin/sh
++set -e
++
++apk=/data/preloads/KernelSU.apk
++[ -f "$apk" ] || exit 0
++
++echo "$1  $apk" | sha256sum -c -
++cmd package install --user 0 "$apk"
++rm "$apk"

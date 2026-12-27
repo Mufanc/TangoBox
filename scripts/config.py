@@ -62,6 +62,8 @@ class Tango:
 class KernelSU:
     version: str
     sha256: str
+    manager_build: int
+    manager_sha256: str
 
 
 @dataclass(frozen=True)

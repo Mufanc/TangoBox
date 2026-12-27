@@ -76,9 +76,10 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(run.call_args.kwargs["cwd"], src)
         self.assertEqual(run.call_args.kwargs["env"]["OUT_DIR"], "out")
         self.assertEqual(run.call_args.kwargs["env"]["TMPDIR"], str(root / "tmp"))
+        self.assertEqual(run.call_args.kwargs["env"]["TANGOBOX_KSU_MANAGER_SHA256"], "")
         self.assertEqual(pins.android.archive.read_bytes(), original.read_bytes())
 
-    def test_kernelsu_build_replaces_only_the_ramdisk_in_a_separate_zip(self):
+    def test_kernelsu_build_patches_ramdisk_and_preloads_manager_in_a_separate_zip(self):
         pins = versions()
         src = self.work / pins.android.directory
         (src / ".repo").mkdir(parents=True)
@@ -88,6 +89,7 @@ class WorkflowTests(unittest.TestCase):
         ramdisk.write_bytes(b"original")
         archive = out / "sdk-repo-linux-system-images.zip"
         member = "arm64-v8a/ramdisk.img"
+        preload = "arm64-v8a/data/preloads/KernelSU.apk"
 
         with ZipFile(archive, "w") as package:
             package.write(ramdisk, member)
@@ -97,6 +99,8 @@ class WorkflowTests(unittest.TestCase):
         image.parent.mkdir()
         image.write_bytes(b"standard")
         tool = self.work / "ksud"
+        manager = self.work / "manager.apk"
+        manager.write_bytes(b"manager")
 
         def patch_ramdisk(command, *args, cwd=None):
             if command != tool:
@@ -113,38 +117,53 @@ class WorkflowTests(unittest.TestCase):
             patch.object(build.tango, "install"),
             patch.object(build.patches, "apply"),
             patch.object(build.kernel, "build"),
-            patch.object(build, "run"),
-            patch.object(kernelsu, "prepare", return_value=tool),
+            patch.object(build, "run") as soong,
+            patch.object(kernelsu, "prepare", return_value=(tool, manager)),
             patch.object(kernelsu, "run", side_effect=patch_ramdisk),
         ):
             self.assertEqual(self.main(), 0)
 
+        env = soong.call_args.kwargs["env"]
+        self.assertEqual(env["TANGOBOX_KSU_MANAGER_SHA256"], pins.kernelsu.manager_sha256)
+
         with ZipFile(image.with_stem(f"{image.stem}-kernelsu")) as package:
-            self.assertCountEqual(package.namelist(), [member, "arm64-v8a/system.img"])
+            self.assertCountEqual(package.namelist(), [member, "arm64-v8a/system.img", preload])
+            self.assertEqual(package.read(preload), b"manager")
             self.assertEqual(package.read(member), b"patched")
             self.assertEqual(package.read("arm64-v8a/system.img"), b"system")
 
         with ZipFile(archive) as package:
+            self.assertNotIn(preload, package.namelist())
             self.assertEqual(package.read(member), b"original")
 
         self.assertEqual(image.read_bytes(), b"standard")
 
-    def test_ksud_verifies_download_and_cache(self):
-        pin = config.KernelSU("1.2.3", hashlib.sha256(b"tool").hexdigest())
+    def test_kernelsu_verifies_both_release_assets_and_cache(self):
+        pin = config.KernelSU(
+            "1.2.3", hashlib.sha256(b"tool").hexdigest(), 42, hashlib.sha256(b"apk").hexdigest()
+        )
 
         def download(*args):
-            args[-1].write_bytes(b"tool")
+            args[-1].write_bytes(b"apk" if args[-1].suffix == ".apk" else b"tool")
 
         with patch.object(kernelsu, "run", side_effect=download) as fetch:
-            tool = kernelsu.prepare(self.root, pin)
+            tool, apk = kernelsu.prepare(self.root, pin)
             self.assertTrue(os.access(tool, os.X_OK))
-            self.assertEqual(kernelsu.prepare(self.root, pin), tool)
-            tool.write_bytes(b"corrupt")
+            self.assertTrue(
+                fetch.call_args.args[2].endswith("/v1.2.3/KernelSU_v1.2.3_42-release.apk")
+            )
+            self.assertEqual(kernelsu.prepare(self.root, pin), (tool, apk))
 
-            with self.assertRaisesRegex(TangoBoxError, "SHA-256"):
-                kernelsu.prepare(self.root, pin)
+            for asset in (tool, apk):
+                original = asset.read_bytes()
+                asset.write_bytes(b"corrupt")
 
-            fetch.assert_called_once()
+                with self.assertRaisesRegex(TangoBoxError, "SHA-256"):
+                    kernelsu.prepare(self.root, pin)
+
+                asset.write_bytes(original)
+
+            self.assertEqual(fetch.call_count, 2)
 
     def test_rejected_ksud_download_is_not_cached(self):
         with (
