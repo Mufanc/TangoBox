@@ -31,23 +31,17 @@ class Android:
 class Kernel:
     version: str
     branch: str
-    generation: int
     build: int
-    commit: str
+    manifest_sha256: str
     clang: str
+
+    @property
+    def manifest(self) -> str:
+        return f"manifest_{self.build}.xml"
 
     @property
     def series(self) -> str:
         return self.version.rsplit(".", 1)[0]
-
-    @property
-    def directory(self) -> str:
-        return f"kernel-{self.series}"
-
-    @property
-    def release(self) -> str:
-        android = self.branch.partition("-")[0]
-        return f"{self.version}-{android}-{self.generation}-g{self.commit[:12]}-ab{self.build}"
 
 
 @dataclass(frozen=True)

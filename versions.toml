@@ -8,9 +8,8 @@ variant = "userdebug"
 [kernel]
 version = "6.1.25"
 branch = "android14-6.1"
-generation = 11
 build = 10675345
-commit = "34fde9ec08a36b05a8a2b6ee14921b3120f4f650"
+manifest_sha256 = "882c417b000a4dbd561b83abf5d5b5da9594ceef29a2244cd5b6a908d89b6bd8"
 clang = "r487747c"
 
 [tango]

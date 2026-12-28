@@ -49,7 +49,7 @@ git -C work/android-14/art apply "$PWD/optional/rosetta.patch"
 
 - [Aerial TV](scripts/aerial.py) retains its upstream signature for in-place updates.
 - The [Android TV patch](patches/device/google/atv) enables Tango translation. The [Tango import](scripts/tango.py) verifies the licensed binaries on every build.
-- The [Goldfish patch](patches/device/generic/goldfish) enables ARM32 and adds `tango32.ko` to the vendor ramdisk. The [driver build](scripts/kernel.py) checks compatibility with the emulator’s GKI.
+- Both images use the same [Kleaf build](scripts/kernel.py) with [tracing and BPF enabled](kernel/tangobox.fragment). [Goldfish](patches/device/generic/goldfish) loads `tango32.ko` from the vendor ramdisk.
 - Directories under `patches/` mirror AOSP Git project roots. The [patch script](scripts/patches.py) applies patches in filename order per project.
 
 ## Validation

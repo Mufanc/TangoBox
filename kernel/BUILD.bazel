@@ -1,0 +1,16 @@
+load("//build/bazel_common_rules/dist:dist.bzl", "copy_to_dist_dir")
+load("//build/kernel/kleaf:kernel.bzl", "kernel_module")
+
+kernel_module(
+    name = "tango32",
+    srcs = ["Makefile", "tango32.c", "tango32.h"],
+    kernel_build = "//common:kernel_aarch64",
+    outs = ["tango32.ko"],
+)
+
+copy_to_dist_dir(
+    name = "tangobox_dist",
+    data = [":tango32", "//common:kernel_aarch64_modules"],
+    flat = True,
+    log = "info",
+)

@@ -9,48 +9,37 @@ from scripts import gki, kernel
 from scripts.config import versions
 from scripts.process import TangoBoxError
 
-RELEASE = "6.1.25-android14-11-g34fde9ec08a3-ab10675345"
+RELEASE = "6.1.25-android14-11-maybe-dirty"
 CONFIG = "CONFIG_COMPAT=y\nCONFIG_BINFMT_MISC=y\nCONFIG_MODULES=y\nCONFIG_MODVERSIONS=y\n"
-ABI = (
-    '<abi-corpus-group><abi-corpus path="vmlinux" architecture="elf-arm-aarch64">'
-    '<elf-symbol name="module_layout" crc="0x10" namespace="TEST"/>'
-    "</abi-corpus></abi-corpus-group>"
-)
 
 
 def image(config):
-    return RELEASE.encode() + b"IKCFG_ST" + gzip.compress(config.encode()) + b"IKCFG_ED"
+    block = b"IKCFG_ST" + gzip.compress(config.encode(), mtime=0) + b"IKCFG_ED"
+    return gzip.compress(f"Linux version {RELEASE} ".encode() + block, mtime=0)
 
 
 class GkiTests(unittest.TestCase):
-    def test_emulator_release(self):
-        self.assertEqual(versions().kernel.release, RELEASE)
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.fragment = kernel.INPUTS / "tangobox.fragment"
 
-    def test_kernel_requirements(self):
-        self.assertEqual(gki.extract_config(image(CONFIG), RELEASE), CONFIG)
-        with self.assertRaisesRegex(TangoBoxError, "CONFIG_COMPAT"):
-            gki.extract_config(image(CONFIG.replace("CONFIG_COMPAT=y", "# off")), RELEASE)
-        with self.assertRaisesRegex(TangoBoxError, "IKCONFIG"):
-            gki.extract_config(RELEASE.encode(), RELEASE)
+    def test_kernel_requires_tango_and_fragment_settings(self):
+        path = self.root / "Image.gz"
+        config = CONFIG + self.fragment.read_text()
+        path.write_bytes(image(config))
+        gki.verify_config(path, RELEASE, self.fragment)
+        with self.assertRaisesRegex(TangoBoxError, "Expected a kernel"):
+            gki.verify_config(path, "another-version", self.fragment)
+        for flag in ("CONFIG_COMPAT", "CONFIG_BPF_LSM"):
+            path.write_bytes(image(config.replace(f"{flag}=y", f"# {flag} is not set")))
+            with self.assertRaisesRegex(TangoBoxError, flag):
+                gki.verify_config(path, RELEASE, self.fragment)
 
-    def test_abi_metadata_to_modpost(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp)
-            abi = out / "abi.xml"
-            abi.write_text(ABI)
-            symbols = gki.read_symbols(abi)
-            gki.prepare(out, 'CONFIG_UNUSED_KSYMS_WHITELIST="unavailable"\n', symbols)
-            self.assertIn(str(out / "abi_symbollist.raw"), (out / ".config").read_text())
-            self.assertEqual(
-                (out / "Module.symvers").read_text(),
-                "0x00000010\tmodule_layout\tvmlinux\tEXPORT_SYMBOL_GPL\tTEST\n",
-            )
-
-    def test_module_requires_all_imports_and_module_layout(self):
-        symbols = {"module_layout": gki.Symbol(16, "")}
+    def test_module_versions(self):
+        symbols = {"module_layout": 16}
         module = Path("tango32.ko")
-        with patch.object(gki, "output", return_value="0x10 module_layout"):
-            self.assertEqual(gki.verify(module, symbols), 1)
         for invalid in ("0x11 module_layout", "", "0x10 module_layout\n0xff unknown_fn"):
             with (
                 self.subTest(invalid=invalid),
@@ -59,44 +48,83 @@ class GkiTests(unittest.TestCase):
             ):
                 gki.verify(module, symbols)
 
-    def test_incremental_build_keeps_unchanged_files(self):
-        pins = versions()
+    def test_install_replaces_symlink_without_modifying_its_target(self):
+        original = self.root / "original"
+        original.write_bytes(b"stock")
+        link = self.root / "module.ko"
+        link.symlink_to(original)
+        kernel.install(self.fragment, link)
+        self.assertEqual(original.read_bytes(), b"stock")
+        self.assertEqual(link.read_bytes(), self.fragment.read_bytes())
 
-        def run(tool, *args, env=None):
-            if tool == "make":
-                self.assertIn("-j6", args)
-            else:
-                self.assertEqual(tool.name, "llvm-strip")
-                args[-2].write_bytes(b"stripped module")
+    def test_kleaf_stages_only_product_modules_and_keeps_unchanged_files(self):
+        pins = versions()
+        src = self.root / pins.android.directory
+        board = src / kernel.BOARD
+        tree = self.root / "kernel"
+        (tree / "tools").mkdir(parents=True)
+        (tree / "tools/bazel").touch()
+        (self.root / pins.kernel.manifest).write_text(
+            '<manifest><project path="common" revision="pinned"/></manifest>'
+        )
+        stock = {
+            "6.1/arm64": "rfcomm.ko",
+            "common-modules/virtual-device/6.1/arm64": "virtio_blk.ko",
+        }
+
+        def output(tool, *args, cwd=None):
+            if tool == "modinfo":
+                return RELEASE
+            self.assertEqual((tool, *args), ("git", "ls-tree", "--name-only", "HEAD"))
+            return stock[str(cwd.relative_to(src / "kernel/prebuilts"))]
+
+        def run(*args, cwd):
+            self.assertEqual(cwd, tree)
+            self.assertIn("--make_jobs=6", args)
+            self.assertIn("--defconfig_fragment=//common:tangobox.fragment", args)
+            dest = Path(args[-1].removeprefix("--dist_dir="))
+            dest.mkdir()
+            if args[-3] == "//tango32-module:tangobox_dist":
+                (dest / "rfcomm.ko").write_bytes(b"gki")
+                (dest / "tango32.ko").write_bytes(b"driver")
+                return
+
+            self.assertEqual(
+                args[-3], "//common-modules/virtual-device:virtual_device_aarch64_dist"
+            )
+            (dest / "Image.gz").write_bytes(image(CONFIG + self.fragment.read_text()))
+            (dest / "kernel_aarch64_Module.symvers").write_text(
+                "0x10\tmodule_layout\tvmlinux\tEXPORT_SYMBOL\n"
+            )
+            (dest / "virtio_blk.ko").write_bytes(b"vendor")
+            (dest / "unused.ko").touch()
 
         with (
-            tempfile.TemporaryDirectory() as tmp,
-            patch.object(kernel, "check_revision"),
-            patch.object(kernel, "run", side_effect=run) as commands,
-            patch.object(kernel, "output", return_value=pins.kernel.clang),
+            patch.object(kernel.assets, "verify") as verify,
+            patch.object(kernel, "check_revision") as check,
+            patch.object(kernel.patches, "apply"),
+            patch.object(kernel, "run", side_effect=run),
+            patch.object(kernel, "output", side_effect=output),
             patch.object(gki, "output", return_value="0x10 module_layout"),
         ):
-            root = Path(tmp)
-            src = root / pins.android.directory
-            stock = src / kernel.PREBUILTS / pins.kernel.series / "arm64"
-            stock.mkdir(parents=True)
-            (stock / pins.kernel.directory).write_bytes(image(CONFIG))
-            (stock / "abi.xml").write_text(ABI)
-            out = root / "kernel-out"
-            release = out / "include/config/kernel.release"
-            release.parent.mkdir(parents=True)
-            release.write_text(RELEASE)
-            target = src / kernel.MODULE
-            target.parent.mkdir(parents=True)
+            kernel.build(self.root, pins, 6)
+            verify.assert_called_once_with(
+                self.root / pins.kernel.manifest, pins.kernel.manifest_sha256
+            )
+            check.assert_any_call(tree / "common", "pinned")
+            self.assertEqual((board / "tango32.ko").read_bytes(), b"driver")
+            self.assertEqual((board / "kernel/gki/rfcomm.ko").read_bytes(), b"gki")
+            self.assertEqual(
+                (board / "kernel/virtual-device/virtio_blk.ko").read_bytes(), b"vendor"
+            )
+            self.assertTrue((board / "kernel/gki/kernel-6.1-gz").is_file())
+            self.assertEqual(len(list(board.rglob("*.ko"))), 3)
 
-            kernel.build(root, pins, 6)
-            self.assertEqual(target.read_bytes(), b"stripped module")
-            inputs = (out / ".config", out / "Module.symvers", out / "abi_symbollist.raw")
-            for path in (*inputs, target):
+            for path in board.rglob("*"):
                 os.utime(path, (1, 1))
+            kernel.build(self.root, pins, 6)
+            self.assertTrue(all(path.stat().st_mtime == 1 for path in board.rglob("*")))
 
-            commands.reset_mock()
-            kernel.build(root, pins, 6)
-            self.assertIn("modules", [call.args[-1] for call in commands.call_args_list])
-            for path in (*inputs, target):
-                self.assertEqual(path.stat().st_mtime, 1, path)
+            stock["6.1/arm64"] += "\nmissing.ko"
+            with self.assertRaisesRegex(TangoBoxError, "missing.ko"):
+                kernel.build(self.root, pins, 6)

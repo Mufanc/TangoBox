@@ -1,4 +1,4 @@
-"""Apply the patch series in each mirrored AOSP project directory."""
+"""Apply the patch series in each mirrored Git project directory."""
 
 import subprocess
 from pathlib import Path
@@ -6,24 +6,23 @@ from pathlib import Path
 from .config import ROOT
 from .process import TangoBoxError
 
-PATCHES = ROOT / "patches"
 
-
-def apply(src: Path) -> None:
+def apply(src: Path, directory: str = "patches") -> None:
+    base = ROOT / directory
     projects: dict[Path, list[Path]] = {}
 
-    for patch in sorted(PATCHES.rglob("*.patch")):
-        project = src / patch.parent.relative_to(PATCHES)
+    for patch in sorted(base.rglob("*.patch")):
+        project = src / patch.parent.relative_to(base)
         projects.setdefault(project, []).append(patch)
 
     if not projects:
-        raise TangoBoxError(f"No patches found in {PATCHES}")
+        raise TangoBoxError(f"No patches found in {base}")
 
     pending = {}
 
     for project, files in projects.items():
         if not (project / ".git").exists():
-            raise TangoBoxError(f"Missing AOSP Git project: {project}")
+            raise TangoBoxError(f"Missing Git project: {project}")
 
         # Git checks one combined diff in order, including patches to the same lines.
         series = [file.read_bytes() for file in files]

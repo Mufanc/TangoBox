@@ -29,10 +29,11 @@ class WorkflowTests(unittest.TestCase):
         with (
             patch.object(sys, "argv", ["tangobox", "sync"]),
             patch.object(source, "run") as run,
+            patch.object(assets, "fetch") as download,
             patch.object(source, "fetch") as fetch,
         ):
             self.assertEqual(self.main(), 0)
-        init, sync = run.call_args_list
+        init, sync, kernel_init, kernel_sync = run.call_args_list
         src = self.work / pins.android.directory
         self.assertTrue(src.is_dir())
         self.assertEqual(init.kwargs["cwd"], src)
@@ -41,10 +42,37 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("https://android.googlesource.com/platform/manifest", init.args)
         self.assertEqual(sync.args[:2], ("repo", "sync"))
         self.assertEqual(sync.kwargs["cwd"], src)
-        self.assertEqual(
-            [call.args[2] for call in fetch.call_args_list],
-            [pins.kernel.commit, pins.tango.module_commit],
+
+        kernel = self.work / "kernel"
+        build_id = pins.kernel.build
+        manifest = self.work / f"manifest_{build_id}.xml"
+        download.assert_called_once_with(
+            manifest,
+            f"https://ci.android.com/builds/submitted/{build_id}/kernel_aarch64/latest/raw/"
+            f"manifest_{build_id}.xml",
+            pins.kernel.manifest_sha256,
         )
+        self.assertEqual(kernel_init.kwargs["cwd"], kernel)
+        self.assertIn("--standalone-manifest", kernel_init.args)
+        self.assertEqual(kernel_init.args[kernel_init.args.index("-u") + 1], manifest.as_uri())
+        self.assertEqual(kernel_sync.kwargs["cwd"], kernel)
+        self.assertEqual(kernel_sync.args, sync.args)
+        fetch.assert_called_once_with(
+            kernel / "tango32-module",
+            "https://github.com/AmanieuSystems/tango32-module.git",
+            pins.tango.module_commit,
+        )
+
+    def test_sync_preserves_existing_kernel_checkouts(self):
+        pins = versions()
+        for marker in (".git", ".repo/manifests/.git"):
+            with self.subTest(marker=marker), patch.object(source, "run") as run:
+                path = self.work / "kernel" / marker
+                path.mkdir(parents=True)
+                with self.assertRaisesRegex(TangoBoxError, "existing checkout"):
+                    source.sync(self.work, pins)
+                run.assert_not_called()
+                path.rmdir()
 
     def test_build_reuses_linked_workspace_without_sync(self):
         pins = versions()

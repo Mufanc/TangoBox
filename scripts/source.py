@@ -3,6 +3,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from . import assets
 from .config import Versions
 from .process import TangoBoxError, output, run
 
@@ -25,16 +26,14 @@ def fetch(path: Path, url: str, commit: str) -> None:
         check_revision(path, commit)
 
 
-def sync(root: Path, pins: Versions) -> None:
-    src = root / pins.android.directory
+def sync_repo(src: Path, url: str, *options: str) -> None:
     src.mkdir(parents=True, exist_ok=True)
     run(
         "repo",
         "init",
         "-u",
-        "https://android.googlesource.com/platform/manifest",
-        "-b",
-        pins.android.tag,
+        url,
+        *options,
         "--depth=1",
         "--no-clone-bundle",
         "--platform=linux",
@@ -42,13 +41,29 @@ def sync(root: Path, pins: Versions) -> None:
         cwd=src,
     )
     run("repo", "sync", "-c", "-j6", "--no-clone-bundle", cwd=src)
-    fetch(
-        root / pins.kernel.directory,
-        "https://github.com/aosp-mirror/kernel_common.git",
-        pins.kernel.commit,
+
+
+def sync(root: Path, pins: Versions) -> None:
+    kernel = root / "kernel"
+
+    # Standalone initialization replaces repo's manifest checkout.
+    if (kernel / ".git").exists() or (kernel / ".repo/manifests/.git").exists():
+        raise TangoBoxError(f"Refusing to replace the existing checkout in {kernel}")
+
+    sync_repo(
+        root / pins.android.directory,
+        "https://android.googlesource.com/platform/manifest",
+        "-b",
+        pins.android.tag,
     )
+
+    build = pins.kernel.build
+    manifest = root / pins.kernel.manifest
+    url = f"https://ci.android.com/builds/submitted/{build}/kernel_aarch64/latest/raw"
+    assets.fetch(manifest, f"{url}/{manifest.name}", pins.kernel.manifest_sha256)
+    sync_repo(kernel, manifest.as_uri(), "--standalone-manifest")
     fetch(
-        root / "tango32-module",
+        kernel / "tango32-module",
         "https://github.com/AmanieuSystems/tango32-module.git",
         pins.tango.module_commit,
     )

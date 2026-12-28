@@ -14,7 +14,7 @@ class PatchTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.src = Path(tmp.name) / "android"
         self.patches = Path(tmp.name) / "patches"
-        self.enterContext(patch.object(patches, "PATCHES", self.patches))
+        self.enterContext(patch.object(patches, "ROOT", Path(tmp.name)))
 
     def project(self, name):
         project = self.src / name

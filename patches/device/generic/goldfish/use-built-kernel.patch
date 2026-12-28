@@ -1,0 +1,19 @@
+diff --git a/board/kernel/arm64.mk b/board/kernel/arm64.mk
+index 8c04ba1..e43d8b1 100644
+--- a/board/kernel/arm64.mk
++++ b/board/kernel/arm64.mk
+@@ -18,9 +18,14 @@
+ PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := false
+ 
+ TARGET_KERNEL_USE ?= 6.1
++ifeq ($(TARGET_PRODUCT),sdk_atv64_arm64)
++KERNEL_ARTIFACTS_PATH := device/generic/goldfish/board/emu64a/kernel/gki
++VIRTUAL_DEVICE_KERNEL_MODULES_PATH := device/generic/goldfish/board/emu64a/kernel/virtual-device
++else
+ KERNEL_ARTIFACTS_PATH := kernel/prebuilts/$(TARGET_KERNEL_USE)/arm64
+ VIRTUAL_DEVICE_KERNEL_MODULES_PATH := \
+     kernel/prebuilts/common-modules/virtual-device/$(TARGET_KERNEL_USE)/arm64
++endif
+ 
+ # The list of modules to reach the second stage. For performance reasons we
+ # don't want to put all modules into the ramdisk.
